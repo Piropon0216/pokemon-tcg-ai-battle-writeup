@@ -1,0 +1,398 @@
+{
+ "note": "★敗北要因レジストリ(81回目新設、ユーザー指示)。『1敗北 = 1敗因』で分析し、既知の敗因はカウントを増やす。カウントが多い = 回帰テストの重要度が高い。新規の敗因が出たら要件を追加する。",
+ "how_to_update": [
+  "1. 負け試合を1つ取り、**主たる敗因を1つだけ**決める(複数挙げない)",
+  "2. causes[] に該当IDがあれば count += 1、observations[] に試合の識別子を追記",
+  "3. 無ければ新規エントリを作り、req_id に対応する回帰テスト要件IDを書く",
+  "4. 要件が存在しなければ tools/decision_requirements.py に追加してから紐付ける",
+  "5. count 降順が回帰テストの実行優先度になる"
+ ],
+ "count_policy": "★82回目(2026-08-15)に方針変更: count は**手作業のカウントを禁止**し、必ず実測ツールの出力を根拠にする。81回目までの count は個別の実戦観測を1件ずつ数えた仮の値で、実頻度と乖離していた(例: LC-BENCH-EMPTY を count=2 と見積もっていたが、実測では28件)。実測を経ていない敗因は count=null とし、`evidence_source` にツール名とコマンドを書く。",
+ "updated": "2026-08-16 (85回目 サイクル7): _s98 の帰属を切って4本測定。ミラー直接対戦 n=300 で s98a=50.5% / s98b=49.5% = **単独ではどちらも五分**。束のみ 47.0%。Ogerpon は baseline が3回で 16.5/8.0/10.5% と振れ **判定不能**と確定。→ s98 系は不採用。ただし要件は回帰テストとして残す。",
+ "measurement": {
+  "replay_dir": "data/losing_replays",
+  "player_name": "K.Piro",
+  "n_replays": 719,
+  "n_losses": 371,
+  "n_wins": 348,
+  "tools": [
+   "tools/analyze_loss_causes.py --replay-dir data/losing_replays --player-name K.Piro",
+   "tools/benchout_forensics.py --replay-dir data/losing_replays --player-name K.Piro",
+   "tools/loss_diagnosis.py --replay-dir data/losing_replays --player-name K.Piro"
+  ],
+  "caveats": [
+   "★data/losing_replays/ は**オーロンゲとサザンドラの試合が混在**している。ベンチアウト37件のうち9件(24%)はサザンドラだった。デッキで層別しないと敗因を誤る。",
+   "★終局形式(KO/DECK_OUT/BENCH_OUT)は**敗因ではない**。KO が 87.6% を占めるのは『ポケモンが倒されて負けた』という同語反復で、打ち手も要件も導出できない。必ず判断ノード軸(loss_diagnosis / benchout_forensics)まで分解すること。",
+   "★勝ち試合との対比を必ず見る(ADR-0009 制約1)。DECK_OUT は負け 2.2% に対し勝ち 8.0% で、**勝ち試合の方が多い = 敗因ではない**。"
+  ],
+  "terminal_form": {
+   "KO": {
+    "losses": 325,
+    "loss_pct": 87.6,
+    "wins": 233,
+    "win_pct": 67.0
+   },
+   "BENCH_OUT": {
+    "losses": 37,
+    "loss_pct": 10.0,
+    "wins": 78,
+    "win_pct": 22.4
+   },
+   "DECK_OUT": {
+    "losses": 8,
+    "loss_pct": 2.2,
+    "wins": 28,
+    "win_pct": 8.0
+   },
+   "UNKNOWN": {
+    "losses": 1,
+    "loss_pct": 0.3,
+    "wins": 9,
+    "win_pct": 2.6
+   }
+  }
+ },
+ "causes": [
+  {
+   "id": "LC-ENERGY-DEAD",
+   "count": 49,
+   "count_basis": "★実測(83回目、直近10提出220試合)。tools/loss_diagnosis.pyのfinal_ko_cause=KO-ENERGY-DEADが決着KOの49件(負けの28.8%)。勝ち試合では3件(6.0%)のみで、全causeの中で負け/勝ち格差が最大(+22.8pt)。",
+   "evidence_source": "tools/loss_diagnosis.py --replay-dir data/losing_replays --player-name K.Piro(対象: 直近10提出 55515583/55506642/55504545/55498270/55494995/55488945/55487813/55472588/55457364/55455242)",
+   "req_id": [
+    "P5"
+   ],
+   "summary": "エネルギー0の個体をActiveに複数ターン晒し続けてKOされる(殴り返せない個体を放置)",
+   "mechanism": "★83回目調査でサンプル5件を精査したところ、いずれもActiveが2〜4ターン連続でエネ0のまま放置されていた(例: episode-92279514、Impidimp turn8/10、その後Snorunt turn12も0エネ)。★原因は main.py の ATTACH 分岐が「Grimmsnarl ex未確立の間はエネ0のMunkidoriへの装着を最優先」する設計(Luca実測88%一致に基づく意図的な仕様、2026-07-19確定)であり、Active側への装着が後回しになる。特定の対面に集中せず(Alakazam 11件/Crustle 7件/Hariyama+MegaLucario 6件/Grimmsnarl mirror 6件と分散)、一般的な設計トレードオフ。",
+   "evidence": [
+    "★実測(83回目): 直近10提出のfinal_ko_cause分布で最大カテゴリ、負け49件/勝ち3件",
+    "サンプル精査5件全てでActiveが複数ターン0エネのまま放置(episode-92279514/92285172/92304664/92312221/92319818)",
+    "main.py ATTACH分岐のコメント(2026-07-19): 「本家Lucaは...Munkidoriへ計画的に先行投資している(95/100試合中83試合=88%で先行)」— この設計自体はLuca一致率で裏付けあり"
+   ],
+   "status": "★83回目に修正実装・検証済み。ATTACH分岐に`active_needs_energy_to_escape_lethal()`を追加し、「アクティブがエネ0・相手が次ターン確実にKO可能・ベンチにMorgrem/Grimmsnarl exで今すぐ攻撃可能な駒がいる(=RETREAT分岐のhas_ready_bench判定を再利用)」の3条件を全て満たす場合だけ、Munkidori最優先(32000)を上回る33000でActiveへの手張りを優先する。要件P5で回帰テスト化(_s82_top3cではFAIL、修正後の_s83_active_escapeではPASSを確認)。★ユーザー指摘への対応: 『撤退優先度が低い個体は撤退すると逆にマイナス』という懸念は、has_ready_bench判定(Morgrem/Grimmsnarl exかつ今すぐ攻撃可能な駒のみ対象)をそのまま再利用しているため発生しない(has_ready_bench=falseの局面ではこの分岐は発火せずMunkidori優先のまま、を要件P5とは別に手動確認済み)。ローカルA/B(N=200)で非劣化確認中。"
+  },
+  {
+   "id": "LC-ACE-EXPOSED",
+   "count": 23,
+   "count_basis": "★実測(83回目、直近10提出220試合)。final_ko_cause=KO-ACE-EXPOSEDが決着KOの23件(負けの13.5%)。勝ち試合では0件(0.0%)。",
+   "evidence_source": "tools/loss_diagnosis.py --replay-dir data/losing_replays --player-name K.Piro(対象: 直近10提出、同上)",
+   "req_id": [
+    "P6"
+   ],
+   "summary": "Grimmsnarl ex(2進化のエース、KOでサイド2枚献上)が喪失する",
+   "mechanism": "★83回目調査でサンプル5件を精査。episode-92277627ではGrimmsnarl ex(HP320満タン、エネ4)がAlakazam(HP140)に一撃で沈められている形跡があり、装備エネルギーが4→2→0と同ターン内で減少(討伐され、控えのImpidimp/Morgremへ交代)。★具体的な攻撃手段・ダメージ量までは今回未特定(replay JSONのダメージイベント追跡には追加ツールが必要)。KO-BENCH-EMPTY/ENERGY-DEAD/CHIP-NOHEALのいずれにも該当しない形でエースが落ちるケースであり、機序の特定が次の課題。 ★84回目追記(episode 93357877, s85=55530473実戦): 具体的な攻撃手段・ダメージ量をexplain_replay_ja.pyの時系列復元で特定した。turn13にRare Candyで進化+同ターンShadow Bulletで攻撃(=攻撃した個体はそのターン以降retreat不可、無防備で相手ターンへ渡る)、turn14にAlakazam(743)のPowerful Handが手札18枚相当(観測手札数×20=360)のダメカンを一括設置しHP320満タンのGrimmsnarl exが即死。★92277627の「HP320満タンが一撃」も同一機序と推定される(Powerful Handはダメージでなくダメカン設置効果のため、HP/エネ量に関係なく閾値超えで即死する)。",
+   "evidence": [
+    "★実測(83回目): 直近10提出のfinal_ko_cause分布で3位タイ、負け23件/勝ち0件(全causeの中で最も勝ち試合との乖離が明確=生存バイアスの心配が最も少ない)",
+    "★84回目実測(episode 93357877, .steering/20260816-alakazam-loss/): 決着KO直前turnのAlakazam手札数=18相当、被弾360ダメージ=手札数×20と一致(pokemon_max_attack_damageの既存Powerful Hand補正式と一致、opp_max_attack_damage自体の見積り誤りではないことを確認)"
+   ],
+   "status": "★85回目に**訂正**: 84回目の「対策は『露出させない』(ポジショニング)では**原理的に防げない**」という結論は、**Alakazam の部分集合だけを見た過度な一般化**だった。実測(n=385)ではエースが決着KOになった142件のうち **Powerful Hand は 25件(17.6%)にすぎず、80件(56.3%)は通常攻撃**で、**退避すれば防げた**(→ 新規 LC-ACE-RETREAT-BLOCKED として分離、要件 P7)。本エントリは以後 **Powerful Hand 系(HP/エネ非依存の即死)に限定**して扱う。この部分集合については84回目の結論どおりポジショニングでは防げず、当て先は手札干渉(Judge)または Mist Energy 等(いずれもデッキ0枚)。デッキ構成変更=戦略変更のため ADR 起票+単独A/Bが必要。★要件は P6(Alakazam 対面で壁を前に出す)を紐付け済。 ★★86回目に**具体的な手札干渉カードを特定**(ユーザー指摘が起点):**Xerosic’s Machinations(1197、Supporter)**=「相手は手札が3枚になるまで捨てる」。cg.api で実測確認済み(推測ではない)。Powerful Hand(1072)は『手札枚数×2個のダメカン設置』=**手札×20打点**なので、手札を3枚に落とすと**打点が60まで下がり Grimmsnarl ex(HP320)は6発必要**になる(実戦被弾例は手札18相当=360で即死)。→ **『HP/エネ非依存だから原理的に防げない』は手札依存を見落とした誤り**であり、**手札を削れば防げる**。副次効果として Alakazam(743)は Psychic Draw(3ドロー)持ちのためドローエンジン阻害にもなる。★**Unfair Stamp(1080)では代替不可**: (a)ACE SPEC で既にデッキに1枚入っており増やせない、(b)使用条件が『自分のポケモンがKOされた次の番』=**撃たれた後**なので予防にならない。両者は競合せず役割が異なる(Stamp=巻き返し / Xerosic=予防)。★未採用・デッキは60枚上限のため1枚抜きが必要。**戦略変更**なので ADR 起票+単独A/B が要る(この節の既存方針どおり)。",
+   "corrects_prior_belief": "84回目「エース喪失はポジショニングでは原理的に防げない」→ **誤り(過度な一般化)**。Alakazam(17.6%)にのみ妥当で、多数派(56.3%)は退避で防げる。分母を Alakazam 対面ではなく**エース喪失全件**に取り直して判明した(§4 #42 の合算禁止と同型の誤り)"
+  },
+  {
+   "id": "LC-BENCH-EMPTY",
+   "count": 28,
+   "count_basis": "★実測。ベンチアウト敗北37件のうち**オーロンゲのみ28件**(残り9件はサザンドラ)。tools/benchout_forensics.py の出力。旧 count=2 は手作業カウントで実頻度と大きく乖離していた",
+   "evidence_source": "tools/benchout_forensics.py --replay-dir data/losing_replays --player-name K.Piro",
+   "req_id": [
+    "P1",
+    "L1",
+    "BO1",
+    "BO2"
+   ],
+   "summary": "ベンチ0体でアクティブがKOされ即敗北(後続を出せない)",
+   "mechanism": "★82回目の実測で機序を分解した。ベンチ供給の2経路(手札の種を置く=34000 / Poffin をサーチ=24500)が**どちらも同じ `bench_crisis(obs)` ゲート**を通っており、そのゲートは `threat >= remaining_hp(act)` = **相手が今すぐ落とせる時にしか発火しない**。一方、二段階コール(Petrel→Poffin→設置 等)は最低2手/2ターンかかるため、リーサルが立ってから動いても間に合わない。81回目は**スコアの高さ**だけを対策として入れ、**発火条件を触っていない**",
+   "sub_causes": {
+    "BO-DECK-HAD-BASIC": {
+     "count": 16,
+     "pct_of_benchout": 57.1,
+     "note": "手札に手段が無く山札は残っていた(掘れなかった)。軽減可能だが撲滅は難しい"
+    },
+    "BO-HAD-TWO-STEP": {
+     "count": 7,
+     "pct_of_benchout": 25.0,
+     "note": "★手札にサーチ手段のみ = 二段階コールの失敗。ユーザー仮説の本体。内訳は Night Stretcher 6 / Lillie 5 / Petrel 4 / Pokégear 1 / Gym 1(重複あり)"
+    },
+    "BO-HAD-BASIC-IN-HAND": {
+     "count": 5,
+     "pct_of_benchout": 17.9,
+     "note": "手札に種があったのに置かなかった = 純粋な判断ミス。最も撲滅しやすい"
+    },
+    "BO-DECK-EXHAUSTED": {
+     "count": 0,
+     "pct_of_benchout": 0.0,
+     "note": "★山札も尽きていた例は**0件**。つまり『構築上の撲滅不能な床』は存在しない"
+    },
+    "BO-UNKNOWN": {
+     "count": 0,
+     "pct_of_benchout": 0.0,
+     "note": "既存パターンに収まらない残差は0件。分類は網羅できている"
+    }
+   },
+   "evidence": [
+    "実戦: 和田竜一戦(ユーザー観測、Riolu に殴られて敗北)",
+    "★実測(82回目): オーロンゲの負け28件がベンチアウト。うち判断ミス起因(手段を持っていた)が12件(42.9%)",
+    "★実測(82回目): 撲滅不能な床(山札枯渇)は**0件**。ユーザー主張『ベンチアウトは撲滅できるはず』は実測で支持された",
+    "要件テストの実動作ログ: ベンチ0の局面で P1/P2/L1/K3/BO2 が FAIL。ベンチ供給より他施策のスコアが上回っている"
+   ],
+   "status": "★要再設計。_s81_bench で『スコアを上げる』対策を入れたが実LB 484.5 と悪化(親 _s80_surge1b は 755.5)。82回目の実測で真因は**発火条件の遅さ**と判明。Codex レビュー中"
+  },
+  {
+   "id": "LC-EVOLVE-STALL",
+   "count": null,
+   "count_basis": "★未実測。実頻度を測るツールが無い(loss_diagnosis の軸に『GXが立たなかった』を足せば測れる)。旧 count=1 は個別観測1件の手作業カウント",
+   "evidence_source": null,
+   "req_id": [
+    "E2",
+    "E4"
+   ],
+   "summary": "進化が止まる(Gymで正しいボトルネックを拾わない)",
+   "mechanism": "route_turns に『場Impidimp+手札Morgrem』の経路が未定義で gain=0 → 全候補同点 → 先頭を取る",
+   "evidence": [
+    "実戦: Hunor Laczkó 戦(Morgrem がいるのに GX を拾わない)",
+    "決定木テストが14ケースで同型を検出",
+    "参考(未確定): 負け371件のうち自陣GX(648)が一度もKOされていない試合が141件(38.0%)。勝ちでは206/348(59.2%)なので**勝ちの方が多く、単独では敗因と言えない**"
+   ],
+   "status": "★_s81_route2/_s81_bugfix で修正済。要件E2/E4 で回帰テスト化(両方 PASS)。ただし**実頻度は未測定**"
+  },
+  {
+   "id": "LC-STADIUM-LOCK",
+   "count": null,
+   "count_basis": "★未実測。相手スタジアムの設置有無をリプレイから抽出するツールが無い。旧 count=1 は個別観測1件",
+   "evidence_source": null,
+   "req_id": [
+    "L2"
+   ],
+   "summary": "相手スタジアムの常在効果で即死圏に入る(お祭り温度→Dipplin 2回攻撃)",
+   "mechanism": "スタジアムは1枚制限なので上書きで消せるのに、Gymサーチが緊急昇格しない",
+   "evidence": [
+    "実戦: いせえび戦(Dipplin に大量失点)",
+    "計算: 相手ベンチ5体 20x5=100 → 草弱点x2 → 2回 = 400 >= HP320"
+   ],
+   "status": "★_s81_bugfix で修正済。要件L2 で回帰テスト化(PASS)。ただし**実頻度は未測定**"
+  },
+  {
+   "id": "LC-UNMEASURED-MATCHUP",
+   "count": null,
+   "count_basis": "★未実測。『proxy が存在しない対面』の定義上、実頻度はフィニッシャー分布から推定するしかない",
+   "evidence_source": "tools/analyze_loss_causes.py のフィニッシャー分布",
+   "req_id": [],
+   "summary": "未測定の対面で一方的に負ける(proxy が存在しない)",
+   "mechanism": "標準対面セットに proxy が無い相手は勝率不明のまま。実シェアがあっても盲点になる",
+   "evidence": [
+    "Ogerpon 実シェア11.2% / proxy 新設して測ったら勝率8.3%(W1-L11)",
+    "打点式 30+30x(両者のエネ) x 草弱点2倍 = 相手エネ3で360、GX(320)が即死",
+    "★実測(82回目)のフィニッシャー分布(負け371件): Alakazam 71(19.1%) / Mega Lucario ex 62(16.7%) / Marnie's Grimmsnarl ex 49(13.2%=ミラー) / Archaludon ex 32(8.6%) / Dragapult ex 26(7.0%) / Crustle 20(5.4%) / Teal Mask Ogerpon ex 11(3.0%)"
+   ],
+   "status": "★未対策。proxy は作成済(ogerpon_proxy)。要件化はこれから"
+  },
+  {
+   "id": "LC-ACE-RETREAT-BLOCKED",
+   "count": 0,
+   "count_basis": "★85回目に2段階で自己訂正した最終値 = 0(敗因として成立しない)。\n初版 count=80 → ユーザー指摘で 11 → 個別精査で 0。\n★エース決着KO 142件のうち「A+B(倒せる＋倒されない)を満たす退避先が実在した」のは 8件のみ(脅威計算に Powerful Hand 補正と弱点2倍を入れた正確版。補正前は11件)。\n★その8件を escape-lethal の全ゲートで個別評価した結果、修正すべきものは0件:\n  ・trade-doctrine ガード(megaEx)で意図的に退避拒否 … 3件(ADR-0021 の設計判断)\n  ・lethal_next=False = そもそも落とされない盤面 … 3件(退避不要)\n  ・ミラー3件 … ★実装を直叩きすると 16000 の escape lethal を正しく返す(= 退避ロジックに欠陥なし)",
+   "evidence_source": "tools/loss_diagnosis.py --replay-dir data/_s87_loss --player-name K.Piro + 個別盤面復元(決着KO直前の自陣ベンチ構成と相手アクティブを突合)。★loss_diagnosis.py 単体では検出できない(§4 #43: KO-ENERGY-DEAD が KO-ACE-EXPOSED より上で判定されるため、エースがエネ0で落ちると ENERGY-DEAD に吸われて『エース喪失』として計上されない。実測 s87: エースが決着KO=6件に対し ACE-EXPOSED ラベルは2件のみ)",
+   "req_id": [
+    "RT1",
+    "RT2",
+    "RT3"
+   ],
+   "summary": "(棄却)エースが退避せず討ち取られる — 個別精査の結果、修正すべき欠陥は0件だった",
+   "mechanism": "★**初版の機序は誤り**だった。「escape-lethal の許可リスト(MORGREM/GRIMMSNARL_EX)が狭すぎて、エネ付き Munkidori が退避先として数えられない」と書いたが、**Munkidori は退避先になり得ない**(Mind Bend は超エネが要る。本デッキは悪エネのみ)。★`can_attack_this_turn` が `len(energies) >= min_attack_cost` と**枚数しか見ない**ため悪エネ2枚の Munkidori に True を返すが、これは実際には撃てない。初版はこの戻り値を信じて『エネ付き退避先が79件あった』と数えていた。★**許可リストは意図的な設計であってバグではない**(main.py の docstring が『Marnie'sライン以外は本デッキでは構造的に攻撃技を持たない』と明言している)。\n★**訂正後の真の機序**: 退避先が『打点 >= 相手アクティブの残HP(A)』かつ『退避先HP > 相手打点(B)』を**両方満たす**局面が **11件** 実在し、そこでは退避先は全件**もう1体の Grimmsnarl ex**(打点180・HP320)だった。許可リストには GX が入っているので `has_ready_bench=True` になるはずで、**それでも退避していない**。つまり残る欠陥は許可リストの広さではなく別の要因(retreat コストの支払い判定 / trade-doctrine ガード / スコア競合のいずれか)。★**未特定**。次サイクルでこの11件を個別精査して機序を確定する。",
+   "evidence": [
+    "★カード実測(cg.api): Munkidori Mind Bend cost=[5,0](超1+無色1) / Froslass Frost Smash cost=[3,0](水1+無色1) / Snorunt Chilly cost=[3](水1)。本デッキのエネは悪(7)10枚のみ = この3種は構造的に攻撃不能",
+    "★実測(n=385負け): エース決着KO 142件のうち A+B 両立は 11件(7.8%)のみ。55.3%は『悪エネで撃てる退避先がそもそも居ない』",
+    "★A+B 成立11件の退避先は**全件 Grimmsnarl ex**(打点180・HP320)。例: EP 93354246(vs Mega Lucario ex、打点180>=残HP50 / HP290>脅威270)、EP 93398186(vs Archaludon ex、打点180>=残HP110 / HP320>脅威220)",
+    "★直近バッチ再出現: s85=2 / s87=0 → 1/2提出",
+    "★実装直叩き(サンドボックス再現): ミラー3件(EP 92017952 / 89487823 / 89179311)の盤面を再現すると、いずれも lethal_next=True・has_ready_bench=True・can_pay_retreat=True で RETREAT が 16000(retreat: escape lethal)を返す。実装は正常。→ 回帰テスト RT1 として固定した。"
+   ],
+   "status": "★棄却(2026-08-16、85回目)。敗因として成立しないことを実測で確定した。★経緯: count=80(初版・誤り) → 11(ユーザー指摘で訂正) → 0(個別精査)。★この ID は「調査済み・当て先なし」の記録として残す(再発見の防止が目的)。同じ観察(エースが決着KOになる負けが36.9%ある)から再び同じ仮説を立てないこと。★エース喪失の多数派は退避で防げない: 55.3% は悪エネで撃てる退避先が居らず、19.1% は退却コストすら払えない。★★ただし「正常動作である」こと自体を回帰テスト RT1/RT2/RT3 で固定した(ユーザー提案: サンドボックスで盤面を再現してサイクリックテストの項目にする)。将来スコア帯を触ったときに、この正常動作が壊れたら検出できる。",
+   "corrects_prior_belief": "★2段階の自己訂正。(1) 初版「許可リストが狭いのが真因、count=80」は誤り — Munkidori/Froslass/Snorunt は悪エネで攻撃できず退避先になり得ない(カード実測)。許可リストは意図的な設計だった。(2) 訂正版「A+B 両立の11件が真の当て先」も誤り — 脅威計算を正確にすると8件で、その8件は全て正常動作か意図的な設計判断だった。\n★教訓: 「退避先が居るか」→「退避先が何をするか」→「実装が実際に何を返すか」の3段階を全部踏まないと当て先の規模を誤る(80 → 11 → 0)。実装を直叩きして再現するステップを飛ばすと、存在しない欠陥に投資する。"
+  },
+  {
+   "id": "LC-OGERPON-SELF-BUFF",
+   "count": null,
+   "count_basis": "★未実測(リプレイでの実頻度)。ただし**対面シェアは11.2%**(META_COUNTERPLAY §1-2)で、ローカル proxy 勝率は **12.5%(n=40、_s96_scoped)** と全対面中で最低水準。★s96 の Boss サーチ修正で 7.5%→13.5%(z=1.957)まで改善したが依然として低い。★n=40 の自己対戦A/Bで 12.5% vs 5.0%(z=-1.187)と振れるため、**この規模では施策の効果は判定できない**(要 n>=200)。",
+   "evidence_source": "カード実測(cg.api)+ サンドボックス再現(tools/decision_requirements.py の環境で score_option を直接呼ぶ)。ogerpon_proxy N=40 の勝率実測を併記。",
+   "req_id": [
+    "OG1",
+    "OG2"
+   ],
+   "summary": "Ogerpon 対面で自分がエネを盛るほど相手の打点が上がるのに、手張り判断が相手の打点(opp_max_attack_damage)を一切参照していない",
+   "mechanism": "★カード実測: Teal Mask Ogerpon ex(96, HP210, energyType=1=草)の Myriad Leaf Shower は damage=30 固定ではなく '30 more damage for each Energy attached to **both** Active Pokemon' = **30 + (両アクティブのエネ合計)×30**。マリィ系(646/647/648)は weakness=1=草 なので **×2**。★実測した被弾表(自分のエネ0の壁を想定):\n    相手エネ:        1     2     3     4     5\n    Grimmsnarl(320) 120   180   240   300   360x\n    Munkidori (110)  60    90   120x  150x  180x\n  ★**エネ0のGXは相手エネ4まで耐える(300<320)**が、Shadow Bullet を撃つための悪エネ2枚を載せると相手エネ3で **360 = 即死**。→ 「攻撃できるGXを前に置く」こと自体が成立しない対面。\n★Munkidori/Froslass/Snorunt は weakness=7/8 で**草弱点を持たず被弾が1/3**。壁として優秀だが、**Munkidori は Adrena-Brain(+30)の供給源**でもあり、Shadow Bullet 180 では届かない Ogerpon ex(HP210)を確殺する必須部品(G10)。→ **壁として消費する vs エンジンとして温存**のトレードオフがある。\n★★欠陥の所在: `opp_max_attack_damage` は Myriad の可変打点を**正しく実装済み**(TEAL_MASK_OGERPON_EX_ID 分岐、弱点2倍も適用)。しかし**手張り(ATTACH)の判断がその値を参照していない**。サンドボックス実測では全候補が 10000点で同点、reason も汎用の `attach energy` のまま。→ 相手の打点が上がると分かっていても、装着先の選択に反映されない。",
+   "evidence": [
+    "★カード実測(cg.api): Myriad Leaf Shower damage=30 energies=[1,1,1] / text='This attack does 30 more damage for each Energy attached to both Active Pokemon.' / Ogerpon ex HP=210 energyType=1 / Grimmsnarl ex weakness=1 → 弱点適用 x2",
+    "★弱点の実測: Munkidori weakness=7 / Froslass=8 / Snorunt=8 → **Ogerpon に弱点なし**。マリィ系(646/647/648)のみ weakness=1 で被弾2倍",
+    "★サンドボックス実測(_s96_scoped): 自GXエネ1・相手エネ3(被弾300=耐える)の局面で GXに1枚足すと被弾360=即死になるが、手張り候補は全て 10000点で同点 (reason=`attach energy`)。脅威計算の結果が装着先選択に使われていない",
+    "★勝率実測: ogerpon_proxy N=40 で 12.5%(_s96_scoped)。同一エージェント同士の再測定で 5.0% と振れる(z=-1.187)ため n=40 では判定不能"
+   ],
+   "status": "★85回目に新規同定(ユーザー指示「対おーがぽん戦のアブレーションを作って対面分析」)。★要件 OG1/OG2 を新設。**OG2 は s85/s90/s96 すべてで FAIL**(ベースラインFAILを確認済)。OG1 は既存の Munkidori 最優先ロジックが偶然正しく働くため PASS だが、**同点(10000)で選ばれているだけ**なので、スコア帯を触ると壊れうる = 回帰テストとして価値がある。★★未実装。当て先は「**ATTACH の判断に opp_max_attack_damage を入れる**」= Ogerpon 対面では Active への手張りを減点する(G11 の一般化)。★これは**スコア帯を動かす=戦略変更**(§4 #15)なので**単独で測る**こと。★測定には **n>=200 が必須**(n=40 は自己対戦で±7.5pt 振れる)。"
+  },
+  {
+   "id": "LC-FROSLASS-LINE-STARVED",
+   "count": null,
+   "count_basis": "★未実測(リプレイ実頻度)。ローカル実測(ogerpon_proxy n=60、_s96_scoped):\n  Froslass が場に出た試合 = **27/60 (45.0%)**\n  Snorunt が場に出た試合  = 47/60 (78.3%)\n  Snorunt を一度も見なかった = **13/60 (21.7%)**(理論サイド落ち10.0%の倍)\n  ★Froslass 有りの勝率 **22.2%** vs 無し **15.2%** = 立った方が勝っている",
+   "evidence_source": "tools/probe_froslass_ogerpon.py + サンドボックス(decision_requirements の環境)",
+   "req_id": [
+    "DW1",
+    "DW2",
+    "DW3",
+    "SP1",
+    "SP2",
+    "SP3",
+    "SP4"
+   ],
+   "summary": "Dawn の1進化枠で Froslass が汎用5000に落ち、進化元(Snorunt)が遊んでいても補充されない",
+   "mechanism": "★カード実測: Dawn(1231) = 'Search your deck for a Basic Pokémon, a Stage 1 Pokémon, and a Stage 2 Pokémon' = **たね1+1進化1+2進化1 を同時**。枠が違えば競合しない。\n★サンドボックス実測での現状:\n  たね枠  : 1セット完成後は Munkidori 22000 > Impidimp 6000 … **既に正しい**\n  2進化枠 : GX 27000 'completes Grimmsnarl ex THIS turn' … **既に正しい**\n  1進化枠 : ★**Froslass 5000 `take card` / Morgrem 5000 `route already open, stop`**\n           = **2候補が同点**で先頭(Morgrem)が選ばれる。GX完成済・Snorunt遊休でも同じ。\n★真因: `search_reach_bonus` が見る `_KEY_CARD_CANDIDATES` は (IMPIDIMP, MORGREM, GRIMMSNARL_EX, RARE_CANDY) のみで **Snorunt/Froslass を含まない**。→ Froslass ラインは『不足ピース』として認識されない。★s91 で Munkidori について発見された欠陥(KPT)と**完全に同型**(search_reach_bonus は『GXラインの不足』専用で、他の価値の測定に流用できない)。\n★構成上の制約: **Snorunt 1枚**(Luca は2枚)。Froslass 2枚に対し進化元1枚なので**構造的に Froslass は1体しか立たない**。実測で Snorunt 未観測が21.7%(理論10.0%の倍)。",
+   "evidence": [
+    "★カード実測(cg.api): Froslass(104) weakness=8 → **Ogerpon(type=1)に弱点なし**(被弾1/3)。Freezing Shroud='特性を持つ全ポケモン(敵味方、Froslass除く)にダメカン1個'",
+    "★Ogerpon 側は主力が全て特性持ち: Teal Mask Ogerpon ex(Teal Dance) / Meganium(Wild Growth) / Cornerstone Mask Ogerpon ex(Cornerstone Stance) → 刺さる",
+    "★G10 を解く: Ogerpon ex HP210 > Shadow Bullet 180(30不足)。Freezing Shroud なら3チェックで 210→180 = **Shadow Bullet 単独の確殺圏**。Adrena-Brain と違い **Munkidori を壁として消費しない**",
+    "★実測(ogerpon_proxy n=60): Froslass 出現45.0% / Froslass有り勝率22.2% vs 無し15.2%",
+    "★Luca(LB1位)との構成差は **Snorunt 2→1 / Lt. Surge's Bargain 0→1 の1対1トレードのみ**(他18種はエネ10枚まで完全一致)。s80 で3案比較しミラー z=+2.301 で採用された経緯があり、**測定対象がミラーのみ**でOgerponは見ていない"
+   ],
+   "status": "★★85回目に実装(_s98_froslass)し、**帰属を切って4本測定した結果 = 効果なし(採用しない)**。\n\n【ミラー(直接対戦 n=300、baseline は定義上50%固定 = 最も信頼できる測定)】\n  s98 (Dawn+Froslass 束) : 140W/158L = **47.0%** (z=-1.043)\n  s98a(Dawn のみ)        : 150W/147L = **50.5%** (z=+0.174) ← 完全に五分\n  s98b(Froslass のみ)    : 147W/150L = **49.5%** (z=-0.174) ← 完全に五分\n  → ★**単独ではどちらも無害・無益**。束にすると 47.0% に下がるが有意ではない。\n\n【Ogerpon(A/B n=200)= ★判定不能】\n  s98 :16.5%→11.0% (z=-1.597) / s98a: 8.0%→13.0% (z=+1.631) / s98b:10.5%→11.5% (z=+0.320)\n  ★**baseline(全て同一の _s96_scoped)を3回測って 16.5% / 8.0% / 10.5%**(最大8.5pt)。\n  p=13%,n=200 の2測定差の95%CIは ±6.6pt なので、この振れ幅はノイズで説明できる。\n  → ★**ogerpon_proxy は n=200 でも判定力が足りない**。この対面のA/Bで採否を決めない。\n\n★★私の報告の訂正(2回):\n  (1) 束だけを見て『両対面で悪化』と報告したが、**帰属を切ると符号が反転**した\n      (ユーザー指摘「3.の棄却は納得いかない」が正しく、切り分けで初めて判明)。\n  (2) 『s98 は悪化(z=-1.597)』は **baseline のばらつきを見ずに断定**していた。撤回する。\n\n★**欠陥の存在自体は事実**(DW3 が s85/s90/s96 で FAIL、Dawn の TO_HAND が\n  常に汎用5000 だった)。ただし**直しても勝率は動かなかった**。\n  = 「欠陥がある」ことと「直すと勝てる」ことは別問題、という実証記録。\n★要件 DW1-3 / SP1-4 / DN1-3 は回帰テストとして残す(挙動の固定には価値がある)。"
+  }
+ ],
+ "measurement_recent10_s83": {
+  "note": "★83回目(2026-08-15)追加。ユーザー指示「直近10提出の負け試合から、どのデッキに負けたかと負け筋での敗因分析を行い、統計での共通点を出してほしい」への対応。719replay(82回目)の全期間測定とは別に、直近10提出だけに絞った鮮度の高い測定。",
+  "submissions": [
+   "55515583",
+   "55506642",
+   "55504545",
+   "55498270",
+   "55494995",
+   "55488945",
+   "55487813",
+   "55472588",
+   "55457364",
+   "55455242"
+  ],
+  "n_replays_scanned": 220,
+  "n_losses": 170,
+  "n_wins": 50,
+  "tools": [
+   "tools/fetch_losing_replays.py --submission <各提出> --max 200 --limit-losses 100 --limit-wins 5",
+   "tools/loss_diagnosis.py --replay-dir data/losing_replays --player-name K.Piro"
+  ],
+  "final_ko_cause_recent10": {
+   "KO-ENERGY-DEAD": {
+    "losses_pct": 28.8,
+    "losses_n": 49,
+    "wins_pct": 6.0,
+    "wins_n": 3,
+    "note": "★最大の負け/勝ち格差(+22.8pt)。エネ0の個体をActiveに晒し続けてKOされる"
+   },
+   "KO-OHKO-FULLHP": {
+    "losses_pct": 22.9,
+    "losses_n": 39,
+    "wins_pct": 26.0,
+    "wins_n": 13,
+    "note": "勝ちでも同率程度(-3.1pt)。生存バイアスにより敗因ではない(ADR-0009制約1)"
+   },
+   "KO-ACE-EXPOSED": {
+    "losses_pct": 13.5,
+    "losses_n": 23,
+    "wins_pct": 0.0,
+    "wins_n": 0,
+    "note": "★勝ち試合ではゼロ。Grimmsnarl ex(エース)喪失は事実上負けと同義だが、『喪失を避けられたか』の検証余地あり"
+   },
+   "KO-BENCH-EMPTY": {
+    "losses_pct": 13.5,
+    "losses_n": 23,
+    "wins_pct": 16.0,
+    "wins_n": 8,
+    "note": "勝ちの方がやや高い(-2.5pt)。82回目のbench_gate導入後、敗因としての比重が低下した可能性(旧測定は719replay時点でLC-BENCH-EMPTY count=28が最大だった)"
+   },
+   "KO-CHIP-NOHEAL": {
+    "losses_pct": 12.9,
+    "losses_n": 22,
+    "wins_pct": 24.0,
+    "wins_n": 12,
+    "note": "勝ちの方が高い(-11.1pt)。敗因ではない"
+   },
+   "KO-TRADE": {
+    "losses_pct": 8.2,
+    "losses_n": 14,
+    "wins_pct": 28.0,
+    "wins_n": 14,
+    "note": "勝ちの方が高い(-19.8pt)。敗因ではない"
+   }
+  },
+  "opponent_archetype_among_losses": {
+   "Grimmsnarl(mirror)": {
+    "pct": 25.9,
+    "n": 44,
+    "note": "★★最大の負け相手。ただし実対戦シェアは5〜8%(session74実測)しかない=**ミラー対面の勝率が著しく低い可能性**。要追加調査(次セッション優先)"
+   },
+   "Alakazam": {
+    "pct": 18.8,
+    "n": 32
+   },
+   "Hariyama+MegaLucario": {
+    "pct": 11.8,
+    "n": 20
+   },
+   "MegaLucario(単体)": {
+    "pct": 4.7,
+    "n": 8
+   },
+   "Crustle": {
+    "pct": 6.5,
+    "n": 11
+   },
+   "Archaludon+Cinderace": {
+    "pct": 5.9,
+    "n": 10
+   },
+   "Dragapult+Meowth": {
+    "pct": 3.5,
+    "n": 6
+   },
+   "Crustle+MegaKangaskhan": {
+    "pct": 3.5,
+    "n": 6
+   }
+  },
+  "archetype_x_cause_top_cells": [
+   {
+    "archetype": "Alakazam",
+    "cause": "KO-ENERGY-DEAD",
+    "n": 11
+   },
+   {
+    "archetype": "Grimmsnarl(mirror)",
+    "cause": "KO-OHKO-FULLHP",
+    "n": 13
+   },
+   {
+    "archetype": "Grimmsnarl(mirror)",
+    "cause": "KO-CHIP-NOHEAL",
+    "n": 13
+   },
+   {
+    "archetype": "Grimmsnarl(mirror)",
+    "cause": "KO-TRADE",
+    "n": 8
+   },
+   {
+    "archetype": "Alakazam",
+    "cause": "KO-BENCH-EMPTY",
+    "n": 8
+   },
+   {
+    "archetype": "Crustle",
+    "cause": "KO-ENERGY-DEAD",
+    "n": 7
+   },
+   {
+    "archetype": "Alakazam",
+    "cause": "KO-ACE-EXPOSED",
+    "n": 6
+   },
+   {
+    "archetype": "Hariyama+MegaLucario",
+    "cause": "KO-ENERGY-DEAD",
+    "n": 6
+   }
+  ],
+  "conclusion": "★KO-ENERGY-DEADは特定アーキタイプに集中せず(Alakazam/Crustle/Hariyama+MegaLucario/Grimmsnarl mirror等、幅広い相手に分散)、対面特化ではなく**一般的な設計課題**。根本は`main.py`のATTACH優先度がMunkidori先行を意図的に採用している(Luca実測88%一致、2026-07-19確定済み設計)ため、Activeが複数ターン0エネのまま晒され続ける構造的トレードオフ。**Luca一致率の高さと両立する形での改善が必要で、単純な優先度反転は過去の教訓(対面特化ハックの逆効果)と同種のリスクを持つ。83回目は分析のみに留め、行動変更は行っていない(次セッション最優先課題)。★Grimmsnarl(mirror)対面の負け集中(25.9%、実シェア5-8%との乖離)は未着手の新規発見で、次点の優先調査対象。"
+ }
+}

@@ -1,0 +1,504 @@
+{
+  "note": "★勝ち筋シナリオレジストリ(86回目新設、ループC)。1件 = 1シナリオ。『負け筋を勝ち筋に反転させ、連鎖が最後まで通るかをテストする』ループの記録。★上書きせず履歴を積む(敗因/KPT レジストリと同じ作法)。",
+  "how_to_update": [
+    "1. 敗因レジストリ(loss_cause_registry.json)の count 上位から『その負けを防ぐ勝ち筋』を選ぶ",
+    "2. 盤面・HP・エネ枚数まで確定させ、カード仕様は必ず all_card_data()/all_attack() で確認する",
+    "3. tools/test_*_sequence.py 形式で連鎖テストを書く",
+    "4. ★ベースラインで FAIL することを必ず確認する(FAIL しないテストは無意味)",
+    "5. status を implemented / adoption_pending / partial / blocked / rejected で記録する",
+    "6. ★rejected も残す(『この勝ち筋は成立しない』という証拠に記録価値がある)"
+  ],
+  "status_vocabulary": {
+    "implemented": "テスト上、修正後ビルドで全ステップ PASS",
+    "adoption_pending": "テストは通るが、実戦での採用率が KPT 未検算",
+    "partial": "一部ステップのみ通る",
+    "blocked": "★機序は特定できたが、修正がユーザー判断/上位方針で保留",
+    "rejected": "検証の結果、この勝ち筋は成立しないと確定した"
+  },
+  "updated": "2026-08-17 (87回目/ループC サイクル5): WIN-DRAGAPULT-BENCH-WIPE を追加。bench_crisis が『ベンチ0になってから』しか発火しない構造を特定(LC-BENCH-EMPTY count=28 の真因と一致)。",
+  "scenarios": [
+    {
+      "id": "WIN-ENERGY-DEAD-ESCAPE",
+      "title": "エネ0アクティブの『脱出連鎖』(手張り → 撤退)",
+      "origin_loss_id": "LC-ENERGY-DEAD",
+      "origin_count": 49,
+      "origin_basis": "★registry の count を正とする(§3-(1)-a)。直近10提出220試合の実測で final_ko_cause=KO-ENERGY-DEAD が決着KOの49件(負けの28.8%)。勝ち試合では3件(6.0%)のみで、全 cause 中で負け/勝ち格差が最大(+22.8pt)。",
+      "recurrence_across_submissions": "★直近10提出の集計として測定されている(submissions: 55515583/55506642/55504545/55498270/55494995/55488945/55487813/55472588/55457364/55455242)。単一提出の観測ではない = §3-(1)-c の『3提出以上で再出現』相当の最優先枠。",
+      "matchup_spread": "★特定対面に集中しない構造的敗因: Alakazam 11 / Crustle 7 / Hariyama+MegaLucario 6 / Grimmsnarl mirror 6",
+      "board": {
+        "my_active": "Marnie's Morgrem (647) HP100 / エネ0 / 逃げ1 / 草弱点",
+        "my_bench": "Grimmsnarl ex (648) HP320 エネ2(攻撃可能) + Munkidori (エネ0)",
+        "my_hand": "基本悪エネルギー 1枚",
+        "opponent": "Crustle (345) HP150 / 草 / エネ3(Superb Scissors のコスト充足)"
+      },
+      "arithmetic": {
+        "opp_threat": "Superb Scissors 120 × 2(★我々のマリィ系は全員が草弱点)= 240",
+        "lethal_next": "240 >= Morgrem HP100 → ★このままなら次の番に確実に落ちる",
+        "retreat_destination_survives": "Grimmsnarl ex HP320 - 240 = 80 残 → ★退避先として成立する",
+        "retreat_cost": "Morgrem の逃げエネ = 1。★手張り1枚で『ちょうど』払えるようになる",
+        "verified_by": "PYTHONPATH=submission_build ... all_card_data()/all_attack() で id 646/647/648/345 を実測(HP/weakness/retreat/damage すべて一次情報)"
+      },
+      "steps": [
+        {
+          "id": "S1",
+          "context": "MAIN / OptionType.ATTACH",
+          "expected": "手札の悪エネを【エネ0のアクティブ】へ付ける(= 逃げエネを払える状態にする)",
+          "rationale": "★エネを付けても耐久は1も上がらない。価値は『撤退経路が初めて開くこと』だけ。だから S1 単体では意味が無く、S2 まで通って初めて勝ち筋になる。",
+          "baseline_result": "★FAIL。アクティブ 800〜10000 に対し Munkidori が 32000 で常に勝つ(gap 31200)"
+        },
+        {
+          "id": "S2",
+          "context": "MAIN / OptionType.RETREAT",
+          "expected": "手張り後、確実に落ちる盤面から退避して Grimmsnarl ex と入れ替える",
+          "rationale": "退避先が相手の一撃(240)を耐えるため、テンポの純損にならない",
+          "baseline_result": "★PASS(16000 'retreat: escape lethal' vs end turn 0、gap 16000)。★S2 は元から動作している = 連鎖の切れ目は S1 だけ"
+        }
+      ],
+      "negative": [
+        {
+          "id": "N1",
+          "condition": "退避先がベンチに居ても相手の一撃で即死する(Impidimp HP70 < 240)",
+          "expected": "★従来どおり Munkidori 最優先(32000)に戻ること",
+          "rationale": "退避しても次の番に落ちるだけなら、手張り権(1ターン1枚)を捨てて Adrena-Brain を遅らせる純損にしかならない",
+          "baseline_result": "PASS(32000 = 既に正しい挙動)"
+        },
+        {
+          "id": "N2",
+          "condition": "そもそも退避先が居ない",
+          "expected": "★従来どおり Munkidori 最優先(32000)",
+          "rationale": "★s85 でユーザーが却下した理由そのもの(下記 user_veto)。この対照が無いと、却下された施策の劣化再実装になる",
+          "baseline_result": "PASS(32000 = 既に正しい挙動)"
+        }
+      ],
+      "baseline_fail": {
+        "test": "tools/test_energy_dead_escape_chain.py",
+        "agents": [
+          "_s90_gearvalue",
+          "_s92_acesave"
+        ],
+        "result": "★両ビルドとも 3/4 steps PASS = 【S1 のみ FAIL】",
+        "note": "★S2・N1・N2 が既に PASS しているのが重要。連鎖の切れ目が S1 に一点特定されており、『撤退ロジック全体を作り直す』必要はない。"
+      },
+      "chain_break_root_cause": {
+        "summary": "★このループでなければ検出できなかった型: 対策関数が【定義されているだけで一度も呼ばれていない】",
+        "details": [
+          "active_needs_energy_to_escape_lethal() は s83 で実装されたが、_s90_gearvalue / _s92_acesave のどちらでも呼び出し箇所ゼロ(grep で確認: 定義行とコメント行のみ)",
+          "safe_retreat_targets() も s92 で新設されたが【呼び出し箇所ゼロ】(定義のみ)",
+          "★敗因ループ(A)には見えない: 負けの結末しか見ないため『関数が呼ばれていない』は現れない",
+          "★KPT ループ(B)にも見えない: reason 文字列が emit されて初めて分母に載るので、呼ばれない関数は【提示ゼロですらなく静的インベントリにも痕跡が出ない】"
+        ]
+      },
+      "user_veto": {
+        "when": "s85 (85回目)",
+        "quote": "B は外すべきな気がしますね。エネゼロアクティブへの手張りを入れたら、無駄撤退を誘発しそうな気もして怖いです",
+        "assessment": "★この懸念は妥当。だからこそ N1/N2 の陰性対照を先に用意した。★ただし s85 時点の実装は『退避先が成立するか』を見ずに手張りしていたため、懸念のとおり無駄撤退を誘発しえた。現在は s92 が safe_retreat_targets()(退避先が即死しないこと + 献上サイドが増えないことを判定)を既に持っているので、【当時は存在しなかった安全弁がある】。",
+        "prior_measurement": "同系統の _s83_active_escape はミラー N=300 で非有意 → ユーザー判断で提出見送り済み"
+      },
+      "status": "rejected",
+      "status_reason": "★86回目にユーザー指摘で棄却。『S1(エネ0アクティブへの手張り)は絶対必要というわけではない』。カード実測で裏付け済み: Munkidori(112) Mind Bend のコストは energies=[5,0]=超1+無1 で、本デッキのエネは悪(7)10枚のみ → ★Munkidori は構造的に一生攻撃できない。同様に Froslass(104)=[3,0] / Snorunt(860)=[3] も水コストで撃てない。→ Munkidori へのエネは『Adrena-Brain の発動条件として1枚だけ』が正しい運用であり、S1 の『撤退経路を開くために手張りする』は、その1枚の使い道として優先度が低い。★s85 のユーザー却下(無駄撤退の誘発)と合わせ、この路線は追わない。",
+      "proposed_fix": "★『Munkidori を超える』のではなく『連鎖が完結する局面に限って超える』。具体的には active_needs_energy_to_escape_lethal() の has_ready_bench(カードID許可リスト)を s92 の safe_retreat_targets() へ差し替えたうえで呼び出しを復活させる。N1/N2 が回帰テストとして機能する。",
+      "observed": {
+        "date": "2026-08-16",
+        "builds": [
+          "_s90_gearvalue",
+          "_s92_acesave"
+        ],
+        "loop": "C (win-scenario)"
+      },
+      "user_verdict_86": {
+        "quote": "S1アタッチエネゼロアクティブに手張りというのは絶対必要というわけではないですよね。このデッキに関しては、Munkidoriとユキメノコは殴れないです。ただMunkidoriはアドレナドレインが必要なので１つだけはつける理屈です。",
+        "card_evidence": {
+          "Munkidori(112) Mind Bend": "energies=[5,0] (超1+無1) → 悪エネでは撃てない",
+          "Froslass(104) Frost Smash": "energies=[3,0] (水1+無1) → 撃てない",
+          "Snorunt(860) Chilly": "energies=[3] (水1) → 撃てない",
+          "deck energy": "Basic {D} Energy (id 7) x10 のみ(deck.csv 実測、60枚)"
+        },
+        "implication": "★Munkidori への手張りは「Adrena-Brain 用に1枚」が上限の理屈。2枚目以降は死に札。"
+      },
+      "rock_inn_shield_investigation": {
+        "user_hypothesis": "Rock Inn で耐えるなら、たねで Crustle の120を耐える(できれば超)ポケモンを盾にするしかないが、都合よくいない気もするしデッキ変更になる",
+        "measured": "★実測(all_card_data 全数走査): たね/非ex/HP>=130/非草弱点 = 41種は存在する。ただし悪エネで攻撃可能なのは Eternatus(777,HP150,Power Rush130=[7,7,7]) と Roaring Moon(61,HP140,Speed Wing120=[7,0,0,0]) のみで、いずれも3〜4エネ必要。超タイプ(Iron Boulder 971 / Dhelmise 332 等)は耐えるが**悪エネで撃てない純粋な壁**。",
+        "conclusion": "★ユーザーの見立てどおり「都合よくはいない」。全候補がデッキ変更を要し、手張り権が Munkidori に拘束されている本デッキで3エネ級は現実的でない。→ 保留で合意。"
+      }
+    },
+    {
+      "id": "WIN-BOSS-WITHHOLD",
+      "title": "撃てない時に Boss を温存する(180打点の逸失を止める)",
+      "origin": "要件 B3 の FAIL(ユーザー質問「ほかに Fail で治せそうなものは?」の調査で発見)",
+      "board": {
+        "my_active": "Marnie's Morgrem 単体(エネ0、逃げエネも無い)",
+        "my_bench": "空(★Grimmsnarl ex を前に出す要素が何も無い)",
+        "my_hand": "Boss's Orders + 悪エネ"
+      },
+      "expected": "★Boss を**選ばない**(expect_not)。撃てないのに引きずり出すと相手の壁を退かすだけ",
+      "baseline_fail": {
+        "test": "tools/decision_requirements.py B3",
+        "agents": [
+          "_s90_gearvalue",
+          "_s92_acesave"
+        ],
+        "result": "★両ビルドとも FAIL。14500 \"play Boss's Orders\" が選ばれる(対抗は 12000 play generic)"
+      },
+      "root_cause": "main.py の Boss 分岐は、上位4本(lethal 40000 / valuable 26000 / guaranteed-KO 15200 / unkillable-EX 14500+) を全て外した後、**無条件の `return 14500, \"play Boss's Orders\"`** に落ちる。★この最終フォールバックは『引きずり出した後に自分が攻撃できるか』を一切見ていない。",
+      "independent_corroboration": {
+        "source": "experiments/kpt_registry.json(KPTループBの実測、_s90_gearvalue)",
+        "reason": "play Boss's Orders(=この14500フォールバック)",
+        "alakazam_replica_LB700": "win_offered 12 / loss_offered 21 / win_chosen 2 / loss_chosen 4",
+        "verdict": "problem",
+        "note": "★負けでの採用が勝ちの2倍。C(連鎖テスト)と B(採用率)が**独立に同じ分岐を指した**"
+      },
+      "proposed_fix": "★スコア帯は動かさない(§4 #15 / stage64 の失敗を繰り返さない)。最終フォールバックにのみ『自分が今ターン攻撃できるか、または前に出せる攻撃可能な駒があるか』のガードを足し、満たさない時は Boss を温存する(= 他のトレーナーズに譲る)。★上位4本(うち2本は KPT で verdict=keep)には一切触れないので、Luca 実測序列は保たれる。",
+      "status": "rejected",
+      "status_reason": "★87回目に実測で棄却済み(N=300x2対面): crustle 59.3->59.0(z=-0.083) / alakazam 65.3->62.0(z=-0.849) / pooled 62.3->60.5(z=-0.652)。本命対面で点推定が負のため本線への提案も取り下げた。★status を blocked のまま残していたのは記録漏れ(87回目に訂正)。",
+      "observed": {
+        "date": "2026-08-16",
+        "builds": [
+          "_s90_gearvalue",
+          "_s92_acesave"
+        ],
+        "loop": "C (win-scenario)"
+      },
+      "ablation": {
+        "note": "★ユーザー提案「検証するならアブレーションを作ってそこで検証できない?」への対応。本線は一切変更していない。",
+        "baseline_dir": "data/roster_agents/_tmp_b3_baseline (= _s92_acesave そのまま)",
+        "variant_dir": "data/roster_agents/_tmp_b3_variant (= B3ガードのみ追加)",
+        "gitignore": "★data/roster_agents/* は全除外のため ablation は git に載らない(意図どおり)",
+        "harness": "tools/ab_test_agent_variant.py(2 agent dir × 同一相手 × N × z検定)",
+        "requirement_suite": {
+          "baseline": "35 PASS / 6 FAIL",
+          "variant": "36 PASS / 5 FAIL",
+          "delta": "★B3 のみ FAIL→PASS。B1/B2/BS1/BS2/BS3 は全 PASS のまま(回帰なし)"
+        },
+        "fire_check": {
+          "B3 board (撃てない)": "baseline 14500 play → variant 400 hold(エネ手張り12000 が勝つ)",
+          "B2 board (GXを前に出せる)": "★variant も 14500 で Boss を撃つ = ブランケット抑制ではなく判別している"
+        },
+        "smoke_ab": {
+          "proxy": "crustle_megakangaskhan_proxy",
+          "n": 30,
+          "baseline": "W18/L12 = 60.0%",
+          "variant": "W19/L11 = 63.3%",
+          "z": 0.266,
+          "errs": 0,
+          "interpretation": "★errs=0(クラッシュなし)が主要な収穫。N=30 の勝率差は完全にノイズ内で判定に使わない(§6-5-3b)。"
+        },
+        "pending": "N=300 × 2対面(crustle / alakazam_replica_LB700)を実行中。★KPT で problem が出たのは alakazam 側なので本命はそちら。",
+        "fire_rate_probe": {
+          "tool": "tools/probe_b3_hold_boss.py(★新規。score_option をラップし reason を収穫。本体は無変更)",
+          "why": "★勝率A/Bだけでは「発火したが影響しなかった」と「そもそも発火していない」を区別できない(CLAUDE.md 必須手順)。分母(提示)と分子(採用)を分けて数える。",
+          "crustle_megakangaskhan_proxy": {
+            "n": 25,
+            "W": 16,
+            "L": 9,
+            "errs": 0,
+            "held": 56,
+            "played_fallback": 55,
+            "played_other_branch": 2404,
+            "hold_ratio": "50.5%",
+            "interpretation": "★このガードは【生きている】。25試合で56回発火(約2.2回/試合)。かつ fallback 局面の 50.5% でしか温存していない = ★ブランケット抑制ではなく局面を判別している。(100%なら単なる「Bossを撃たない」nerf、0%近くなら死にコード。ちょうど半々に割れるのは2つの異なる状況を実際に切り分けている証拠で、B2/B3 の決定論的挙動と整合する)"
+          },
+          "alakazam_replica_LB700": {
+            "n": 25,
+            "W": 16,
+            "L": 9,
+            "errs": 0,
+            "held": 540,
+            "played_fallback": 138,
+            "played_other_branch": 935,
+            "hold_ratio": "79.6%"
+          },
+          "CAVEAT_counts_are_evaluations_not_decisions": "★★重要な訂正(自己検出): このプローブは score_option の**呼び出し回数**を数えており、**意思決定回数ではない**。USE_SEARCH=1 ではビーム探索(_search_choose、main.py:3807)が同じ option を1決定あたり何度も再評価するため、**絶対回数が水増しされる**。→ ★crustle 56 vs alakazam 540 の約10倍差は『alakazam の方が該当局面が10倍多い』とは読めない。探索の展開量(試合長・分岐数)の差が混ざっている。★KPT registry の提示/採用は**決定単位**なので、この絶対数と直接比較してはいけない。★比率(hold_ratio)は分子・分母が同じ水増しを受けるため相対指標としては有効。USE_SEARCH=0(探索なし=1決定1評価)で再測定して比率の安定性を確認中。",
+          "USE_SEARCH_0_decision_granularity": {
+            "why": "★USE_SEARCH=0 なら1決定=1評価なので、KPT と同じ decision 粒度になる",
+            "crustle_megakangaskhan_proxy": {
+              "n": 25,
+              "W": 11,
+              "L": 14,
+              "errs": 0,
+              "held": 23,
+              "played_fallback": 3,
+              "hold_ratio": "88.5%"
+            },
+            "alakazam_replica_LB700": {
+              "n": 25,
+              "W": 14,
+              "L": 10,
+              "errs": 0,
+              "held": 30,
+              "played_fallback": 6,
+              "hold_ratio": "83.3%"
+            },
+            "conclusion": "★決定粒度では crustle 88.5% / alakazam 83.3% と**対面によらずほぼ一定**。→ 温存率はガード自体の性質であって対面依存ではない。★また held の絶対数も crustle 23 / alakazam 30 とほぼ同等で、探索ON時に見えた『540 vs 56 = 10倍差』は**探索の展開量の差(水増し)**だったことが確定した。"
+          },
+          "CORRECTION_50pct_was_an_artifact": "★★自己訂正(重要): 先に報告した『温存率 50.5% = ブランケット抑制ではなく判別している』は**ビーム探索の再評価による水増しが生んだ見かけの数字**であり、誤りだった。USE_SEARCH=0(1決定=1評価)で測り直すと crustle は **held 23 / played 3 = 88.5%** で、★**fallback 局面の大多数で Boss を抑制している**。→ ★この修正は当初の説明より**はるかに粗い**。『撃てない時だけ温存する繊細なガード』ではなく、実質『fallback 帯ではほぼ Boss を撃たなくなる』変更に近い。★探索ONの本番条件では最終的な選択は探索側が決めるため挙動は緩和されうるが、**スコア関数としての性質はこちら(88.5%)が正**。採否判断はこの前提で行うこと。"
+        },
+        "ab_n300": {
+          "condition": "USE_SEARCH=1(本番同条件)",
+          "crustle_megakangaskhan_proxy": {
+            "baseline": "W178/L122 = 59.3%",
+            "variant": "W177/L121 = 59.0%",
+            "z": -0.083,
+            "errs": 0,
+            "n": 300,
+            "verdict": "no_measurable_effect",
+            "note": "★N=30 スモークの +3.3pt(60.0→63.3) は N=300 で消えた。★小 N の勝率差を根拠にしてはいけないことの実例(§6-5-3b)。"
+          },
+          "alakazam_replica_LB700": "測定中(★KPT で problem が出た本命対面)"
+        }
+      }
+    },
+    {
+      "id": "WIN-LOPUNNY-GALE-THRUST",
+      "title": "ベンチの Mega Lopunny ex を脅威として数える(Gale Thrust 230)",
+      "origin": "依頼文 §8(2) の未着手候補。docs/META_COUNTERPLAY.md §1-2 の実シェア **M-Lopunny 10.3%**",
+      "card_facts": {
+        "Mega Lopunny ex (849)": "HP330 / 弱点6 / 逃げ1 / megaEx=True(サイド3枚)",
+        "Gale Thrust": "damage 60 / コスト[0](無色1) / text: 'If this Pokemon moved from your Bench to the Active Spot this turn, this attack does 170 more damage.' → ★ベンチから上がった番だけ 230",
+        "Spiky Hopper": "damage 160 / コスト[0,0] / 相手アクティブへの効果の影響を受けない",
+        "verified_by": "all_card_data()/all_attack() 実測(推測なし)"
+      },
+      "arithmetic": {
+        "vs Grimmsnarl ex HP320": "320-230 = 90 残 → ★耐える",
+        "vs Morgrem HP100": "★即死",
+        "vs Munkidori HP110": "★即死",
+        "weakness": "★我々の弱点は草(1)。Lopunny は無色系コストなので**弱点2倍は乗らない**(230のまま。Crustle 240 と違い等倍)",
+        "prize": "★Lopunny は megaEx = サイド3枚。倒せば一気に3枚進む = こちらの勝ち筋でもある"
+      },
+      "root_cause": "★`opp_max_attack_damage()` は**相手アクティブしか見ていない**。ところが Gale Thrust の +170 が乗るのは『ベンチから上がってきた番』なので、★**危険なのは Lopunny がまだベンチに居るとき**。実測: Lopunny=アクティブ → threat 230(s92で修正済) / Lopunny=ベンチ → ★**threat 0**。→ 次の番に 230 が飛ぶ局面を『脅威ゼロ』と誤認する。★s92 のコメントは『観測できないので保守的に常に上乗せする』としているが、その保守化が**アクティブに居る場合にしか適用されていない**。+170 の発動条件はベンチ待機なので**向きが逆**。",
+      "impact_scope": "★opp_max_attack_damage は 10 箇所から呼ばれる共有関数(retreat / promote / bench_crisis 等)。ベンチの Gale Thrust が見えないと、それら全ての判断が同時に誤る。",
+      "baseline_fail": {
+        "test": "tools/test_lopunny_gale_thrust_chain.py",
+        "agents": [
+          "_s90_gearvalue",
+          "_s92_acesave"
+        ],
+        "result": "★両ビルドとも 2/3 = 【S1 のみ FAIL】(期待230 / 実際0)",
+        "s90_vs_s92": "★参考値: Lopunny=アクティブ時 s90=60 / s92=230。s92 の可変打点修正は実在するが、**ベンチ側は未修正**"
+      },
+      "step_caveat": "★★S2(昇格)は PASS したが**正しい理由で PASS していない**(§4 の罠)。Grimmsnarl ex が 30200 で選ばれるのは『attack-ready だから』であって**230 の脅威を評価した結果ではない**。S1 が 0 を返す以上、脅威ロジックはそもそも発火しようがない。→ S1 を直した後に S2 が**別の理由で**通るかを再確認する必要がある。",
+      "negative": [
+        {
+          "id": "N1",
+          "condition": "ベンチの Lopunny のエネが0枚",
+          "expected": "脅威0(Gale Thrust を撃てない)",
+          "baseline_result": "PASS(過大評価による無駄な壁出しを誘発していない)"
+        }
+      ],
+      "proxy_situation": "★実測: `data/roster_agents/lopunny_proxy` は**存在し、errs=0 で動く**が、_tmp_b3_baseline/variant 相手に **20戦20勝(100%)** で負け側の分母がゼロ。→ ★KPT が starmie_rush_proxy で検出したのと同じ縮退で、**A/B の判定には使えない**。META_COUNTERPLAY の『proxy 無し = 完全な盲点』は、ファイルの有無ではなく**測定可能性の意味では正しい**。",
+      "status": "blocked",
+      "status_reason": "★ユーザー承認待ち。修正は共有関数 opp_max_attack_damage の見積りを変えるため影響範囲が広い(10箇所)。かつ**過大評価の副作用**(無駄な壁出し・退避)がs85 で却下された『無駄撤退の誘発』と同型のリスクを持つ。★また lopunny_proxy が 20-0 で**ローカル A/B で効果を測れない**ため、『直したが効果は測定不能』という状態になる点も判断材料にしてほしい。",
+      "observed": {
+        "date": "2026-08-16",
+        "builds": [
+          "_s90_gearvalue",
+          "_s92_acesave"
+        ],
+        "loop": "C (win-scenario)"
+      }
+    },
+    {
+      "id": "WIN-DRAGAPULT-PHANTOM-DIVE",
+      "title": "Dragapult ex 対面(実シェア9.0%)— ★検証の結果、勝ち筋は既に動作していた",
+      "origin": "依頼文 §8(3)「Dragapult: ベンチを崩される。Codex案 WIN-DRAGAPULT-* を検証するところから」",
+      "card_facts": {
+        "Dragapult ex (121)": "HP320 / ★weakness=None(弱点なし) / ex=True(サイド2枚)",
+        "Phantom Dive": "damage 200 / コスト energies=[2,5]=草1+超1 / text: 'Put 6 damage counters on your opponent's Benched Pokemon in any way you like.'",
+        "Jet Headbutt": "damage 70 / コスト[0]",
+        "Drakloak (120)": "HP90 / Dragon Headbutt 70 コスト[2,5]",
+        "Munkidori Adrena-Brain": "'move up to 3 damage counters from 1 of your Pokemon to 1 of your opponent's Pokemon' → ★相手が撒いたダメカンを**こちらの弾に転用できる**",
+        "verified_by": "all_card_data()/all_attack() 実測"
+      },
+      "arithmetic": {
+        "Shadow Bullet vs Dragapult": "★弱点なしなので 180 は等倍。180×2=360>=320 → 2HKO",
+        "SB+Adrena": "180+30=210 → 残210 以下なら1ターン確殺",
+        "Phantom Dive の被害": "アクティブに200 + ベンチへダメカン6個(60)を任意分配。Impidimp(70)/Snorunt(70) は 60 で残10、Froslass(90) は残30 = ★次で確実に落ちる"
+      },
+      "verification_result": {
+        "threat_model": "★正しく動作。エネ種別まで見ており、悪エネ2枚では Phantom Dive を撃てないと判定し 70(Jet Headbutt)を返す。正しい型([2,5]=草+超)を与えると **200** を返す。",
+        "ko_path_DAMAGE_COUNTER": {
+          "残210(SB180 では30不足)": "★50000 'Adrena-Brain: move damage to enable Shadow Bullet KO' が発火 = **勝ち筋は通っている**",
+          "残180(既に確殺圏)": "4000 'skip overkill' = ★正しく無駄打ちを避ける",
+          "残240(60不足で届かない)": "20900 'pre-damage developing bench unit' = ★届かない時はベンチ育成先を削る(妥当)"
+        }
+      },
+      "baseline_fail": "★**FAIL しない**。3局面すべてで期待どおりの分岐が最高スコアだった。",
+      "conclusion": "★依頼文 §3-(3)-[3] の規定どおり、**ベースラインが FAIL しない = この勝ち筋は既に通っている**。→ 『Dragapult 対面で負ける機序は、勝ち筋の未実装ではない』ことが確定した。★85回目のミラーと**同じ結論**(勝ち筋は実装済みだった)。★特に注目すべきは、**相手が Phantom Dive で撒いたダメカンを Adrena-Brain でDragapult 自身へ移す**という反転が、既に 50000 帯で正しく発火していること。",
+      "remaining_gap": "★1点だけ未モデル: **Phantom Dive のベンチへのダメカン6個(60)が脅威計算に入っていない**。opp_max_attack_damage はアクティブへの打点(200)しか返さない。ただし LC-BENCH-EMPTY 系の bench_crisis は『次の一撃で落ちるか』を見る設計なので、ベンチへの60が見えないと『まだ大丈夫』と誤認する余地がある。★ただしこれは WIN-LOPUNNY-GALE-THRUST と同じ『共有関数の見積り変更』であり影響範囲が広い。",
+      "status": "rejected",
+      "status_reason": "★勝ち筋が既に成立しているため、このシナリオでは作るものが無い(FAIL しないテストは書かない = §10 禁止事項)。敗因分析(A)へ差し戻す。",
+      "observed": {
+        "date": "2026-08-16",
+        "builds": [
+          "_s92_acesave"
+        ],
+        "loop": "C (win-scenario)"
+      },
+      "proxy_situation": "★★ユーザー指摘「Dragapult のほうは測れるのでは?」→ **実測で正しいと確認**。`sample_dragapult` vs _s92_acesave n=20: **W14/L6 = 70.0%, errs=0**。★負け側の分母が6あるので **A/B 判定に使える**(lopunny_proxy の 20-0 縮退とは違う)。→ ★**§8 の3候補のうち、ローカルで効果を測定できるのは Dragapult だけ**。M-Lopunny(20-0)は測定不能、Ogerpon は未確認。★今後この対面で施策を作る場合、**測れる**ことが最大の利点になる。",
+      "CORRECTION_87": "★★87回目の自己訂正: サイクル3で『Ogerpon は未確認』『lopunny 20-0 なので §8の3候補で測れるのは Dragapult だけ』と書いたが、**ogerpon_proxy は存在し測定可能**だった。本線が既に s90=20.0% / s92=13.3%(N=120)を実測している(WIN-005)。★私は lopunny_proxy を実測した一方で **ogerpon_proxy を実測せずに「未確認」と書いた**。確認していないものを候補評価に混ぜたのが誤り。★教訓: proxy の有無・可用性は **必ず ls + 実走で確認してから書く**(本線も handoff §3 で同じ穴を踏んでいる)。",
+      "ab_measurement_87": {
+        "note": "★ユーザー指示「Dragapult 測るのね?お願いします」への対応(87回目)",
+        "proxy": "sample_dragapult",
+        "n": 200,
+        "condition": "USE_SEARCH=1",
+        "s90_vs_s92": {
+          "baseline_s90": "W131/L69 = 65.5%",
+          "variant_s92": "W142/L58 = 71.0%",
+          "z": 1.182,
+          "reading": "★s92 は Dragapult 対面では**むしろ良い**(+5.5pt)。実LB -159.2 / Ogerpon 13.3% と**逆向き** = s92 の害は**対面特異的**であって全対面的ではない。"
+        },
+        "★NOISE_FLOOR_WARNING": {
+          "observation": "★同一設定(_s90_gearvalue vs sample_dragapult, N=200)を2回独立に実行した結果: run1 = W131 (65.5%) / run2 = W152 (76.0%)",
+          "delta": "★**10.5pt / z=+2.308**",
+          "implication": "★**同じものを2回測っただけで z=2.31 が出る**。慣例の有意水準1.96を超える。→ ★このproxy・このNでは **z が1.96を超えても「有意」と解釈してはいけない**。★上記 s90_vs_s92 の z=+1.182(+5.5pt)は**ノイズ床(10.5pt)より小さい**ので、**s92 が Dragapult で優れているとは主張できない**。「悪化していない」までが限界。",
+          "action": "★今後この proxy で判定する時は **同一設定の反復測定を対照に置く**か、N を大きく取る。"
+        },
+        "s90_vs_s99q": {
+          "baseline_s90": "W152/L48 = 76.0%",
+          "variant_s99q": "W126/L74 = 63.0%",
+          "z": -2.824,
+          "delta": "-13.0pt",
+          "pooled_against_both_s90_runs": {
+            "s90": "283/400 = 70.8%",
+            "s99q": "126/200 = 63.0%",
+            "z": -1.921,
+            "delta": "-7.8pt"
+          },
+          "reading": "★**現行最新の s99q は Dragapult 対面で s90 より弱い**。単独比較の -13.0pt は実測ノイズ床(10.5pt)を**超えている**。ただし s90 の2回をプールした保守的推定では -7.8pt(z=-1.921)でノイズ床の範囲内。→ ★**「改善している」ことは無く、悪化している可能性が相応にある**、が妥当な読み。"
+        },
+        "summary_87": "★Dragapult 対面の序列(N=200、同一 proxy): s92 71.0% > s90 70.8%(400試合平均) > s99q 63.0%。★s92 は実LB -159.2 なのに Dragapult では最良 = **s92 の害は対面特異的**(Ogerpon 13.3% が主戦場)。★s99q は Alakazam/ミラー向けの改善を積んだビルドだが、**Dragapult(実シェア9.0%)では代償を払っている**。"
+      }
+    },
+    {
+      "id": "WIN-DRAGAPULT-BENCH-WIPE",
+      "title": "Dragapult の Phantom Dive による『ベンチ壊滅』を1ターン先読みする",
+      "origin": [
+        "依頼文 §8(3)「Dragapult: ベンチを崩される」",
+        "敗因 LC-BENCH-EMPTY count=28(実測2位)"
+      ],
+      "why_this_matchup": "★LC-BENCH-EMPTY の registry 自身が真因を『発火条件の遅さ』と特定している(『二段階コールは最低2手/2ターンかかるため、リーサルが立ってから動いても間に合わない』)。★Dragapult は Phantom Dive が**アクティブを殴りながら同時にベンチを削る**ため、この『間に合わない』が最も露骨に出る対面。★かつ sample_dragapult は W14/L6 = **負け側の分母があり A/B 検証が可能**。",
+      "card_facts": {
+        "Dragapult ex (121)": "HP320 / weakness=None / ex(サイド2枚)",
+        "Phantom Dive": "200 / コスト[2,5](草1+超1) / 'Put 6 damage counters on your opponent's Benched Pokemon in any way you like.' = ★ベンチへ60を任意分配",
+        "verified_by": "all_card_data()/all_attack() 実測"
+      },
+      "arithmetic": {
+        "Impidimp HP70": "60 → 残10 ★次で確実に落ちる",
+        "Snorunt HP70": "60 → 残10 ★同上",
+        "Froslass HP90": "60 → 残30 ★同上",
+        "Morgrem HP100": "60 → 残40",
+        "Munkidori HP110": "60 → 残50",
+        "conclusion": "★2回の Phantom Dive でベンチのたねは全滅しうる。ベンチ0でアクティブKO = 即敗北"
+      },
+      "root_cause": "★`bench_crisis(obs)` の**1行目が `if not bench_is_empty(obs): return False`**。= **『ベンチが既に0』でなければ絶対に危機と判定しない**。→ ★これは『ベンチが**壊滅した後**』の検出器であって『ベンチが**壊滅しつつある**』の検出器ではない。**1ターン遅い**。★加えて `opp_max_attack_damage()` は**アクティブへの打点しか返さない**ため、Phantom Dive の**ベンチへの60は脅威計算に一切入っていない**(実測: threat=200 のみ)。",
+      "baseline_fail": {
+        "test": "tools/test_dragapult_bench_wipe_chain.py",
+        "agents": [
+          "_s90_gearvalue",
+          "_s99q_punkup"
+        ],
+        "result": "★両ビルドとも 2/3 = 【S1 のみ FAIL】(bench_crisis 期待True / 実際False)",
+        "note": "★**現行最新の s99q でも同じ**。s93〜s99 の反復では触られていない領域。"
+      },
+      "step_caveat": "★★S2(ベンチ供給)は PASS したが**正しい理由で PASS していない**(§4 の罠)。Poffin 5000 vs Rare Candy 5000 の**完全な同点**で、どちらも汎用の 'take card'。★候補の並び順で先頭が選ばれただけであり、**ベンチ危機を認識した結果ではない**。S1 が False を返す以上、ベンチ供給の 24000 帯(bench crisis 分岐)には入りようがない。→ ★S2 は証拠として採用しない。",
+      "negative": [
+        {
+          "id": "N1",
+          "condition": "相手 Dragapult がエネ0で Phantom Dive を撃てない",
+          "expected": "危機ではない(False)",
+          "baseline_result": "PASS",
+          "rationale": "★過剰なベンチ供給は展開を歪める。s81_bench は実LB 484.5 で失敗している"
+        }
+      ],
+      "status": "partial",
+      "status_reason": "★実装は完了し連鎖は最後まで通る(3/3、S2 は gap 19000 で正しい理由で PASS)。★ただし N=800 pooled で +2.0pt(z=+0.866)= **ノイズ床未満で効果を実証できていない**。採用判断はユーザーに委ねる。",
+      "observed": {
+        "date": "2026-08-17",
+        "builds": [
+          "_s90_gearvalue",
+          "_s99q_punkup"
+        ],
+        "loop": "C (win-scenario)"
+      },
+      "implementation_87": {
+        "approval": "★ユーザー承認「すすめて」(87回目)",
+        "ablation": {
+          "base": "data/roster_agents/_tmp_benchwipe_base (= _s99q_punkup そのまま)",
+          "var": "data/roster_agents/_tmp_benchwipe_var"
+        },
+        "changes": [
+          "1. `_bench_spread_table()` を新設: ★カードテキストから機械的に抽出(特定カードのハードコードなし)。正規表現で \"Put N damage counters on your opponent's Benched Pokemon\" を拾い、ダメカン1個=10ダメージで換算。★実測で抽出されたのは **Phantom Dive(154)=60 と Hex Hurl(60)=20 の2件のみ**。",
+          "2. `opp_bench_spread_damage(obs)` を新設: 相手アクティブが**今すぐ**撒けるベンチ総ダメージ。★既存の `_card_attacks_table()` と `can_pay_attack_cost()` をそのまま再利用(新しいコスト判定を作らない)。",
+          "3. `bench_crisis()` を拡張: ベンチ非空でも「**撒かれる総ダメージで全員落ちる**」なら True。★残HPの小さい順に貪欲に数える(相手は任意分配できるので保守的に見る)。",
+          "4. ★供給経路のゲートを修正: search 分岐は `bench_is_empty(obs)` を**直接**見ており bench_crisis を通っていなかった(bench_crisis の呼び出しは965と2135の2箇所のみ)。`(bench_is_empty(obs) or bench_crisis(obs))` に変更して、Poffin 24000 帯へ到達可能にした。"
+        ],
+        "chain_test": {
+          "base": "2/3 (S1 FAIL)",
+          "var": "★3/3 ALL PASS",
+          "S2_now_real": "★S2 は同点(5000 vs 5000)ではなくなり **Poffin 24000 \"search: Poffin (bench crisis, refills bench directly)\" vs 5000 = gap 19000**。つまり「正しい理由で PASS」する状態になった。"
+        },
+        "requirement_suite": {
+          "base": "38 PASS / 6 FAIL",
+          "var": "38 PASS / 6 FAIL",
+          "regression": "★なし"
+        },
+        "containment_check": {
+          "note": "★s92 の -159.2(容疑者#1 = 全対面で発火する脅威計算の変更)と同じ轍を踏まないための確認",
+          "measured": "Crustle / Alakazam / Mirror GX / Lopunny の4対面すべてで **spread=0, bench_crisis=False**",
+          "conclusion": "★ベンチ撒き技を持つ相手(実質 Dragapult のみ)以外では**構造的に発火しない**。s92 の脅威計算変更が全対面に波及したのとは対照的。"
+        },
+        "noise_floor_control": {
+          "why": "★86-87回目に「同一設定を2回測るだけで z=2.308(10.5pt)が出る」ことを実測したため、今回は**同一設定の対照実験(base vs base)を並走**させて判定のゼロ点を取った。",
+          "N200_control": "131/200(65.5%) vs 152/200(76.0%) = 差10.5pt, z=+2.308",
+          "N400_control": "273/400(68.2%) vs 280/400(70.0%) = ★差1.8pt, z=+0.536",
+          "conclusion": "★N を倍にするとノイズ床が **10.5pt → 1.8pt** に縮んだ。→ ★**N=400 なら ±2pt を超える差は実効果として扱える**。★逆に言えば、これまでの N=200 級の A/B(z=±1.2〜1.6)は**判定能力が無かった**。"
+        },
+        "ab_run1": {
+          "proxy": "sample_dragapult",
+          "n": 400,
+          "errs": 0,
+          "baseline": "W265/L135 = 66.2%",
+          "variant": "W286/L114 = 71.5%",
+          "z": 1.604,
+          "delta": "+5.3pt",
+          "vs_noise_floor": "★同一設定の対照(N=400)は 1.8pt だったので、+5.3pt は**ノイズ床の約3倍**。",
+          "status": "★1回目。**再現確認を実行中**(結論はまだ出さない)"
+        },
+        "ab_run2_REPLICATION": {
+          "proxy": "sample_dragapult",
+          "n": 400,
+          "errs": 0,
+          "baseline": "W280/L116 = 70.0%",
+          "variant": "W275/L125 = 68.8%",
+          "z": -0.384,
+          "delta": "-1.2pt",
+          "reading": "★**再現しなかった**。run1 の +5.3pt と**符号が逆**。"
+        },
+        "ab_pooled": {
+          "baseline": "545/800 = 68.1%",
+          "variant": "561/800 = 70.1%",
+          "z": 0.866,
+          "delta": "+2.0pt",
+          "verdict": "no_measurable_effect(ノイズ内)"
+        },
+        "CORRECTION_noise_floor": "★★自己訂正: 「N=400 ならノイズ床は 1.8pt」は**楽観的すぎた**。対照実験を1回走らせて 1.8pt だったのを floor と呼んだが、その後 **同一の baseline エージェントが 66.2% と 70.0% = 3.8pt ぶれた**(run1 vs run2)。→ ★N=400 でも実際のノイズ床は **4pt 前後**とみるべき。→ ★run1 の +5.3pt は『ノイズ床の3倍』ではなく『ノイズ床と同程度』だった。★教訓: **ノイズ床は1回の対照では決まらない**。複数回の反復で分布を見る必要がある。★私は run1 の直後に『初めて positive な結果』と報告したが、**時期尚早だった**。",
+        "verdict_87": "★**現時点では採用に足る証拠が無い**。pooled +2.0pt(z=+0.866)はノイズ床(約4pt)未満。★ただし**悪化の証拠も無い**(2回とも大きな負ではない)。★連鎖テスト(3/3)・要件回帰なし(38/6)・封じ込め(他4対面でspread=0)は成立しているので、**『正しいが効果は測定限界以下』**という位置づけ。",
+        "containment_ab_alakazam": {
+          "proxy": "alakazam_replica_LB700",
+          "n": 400,
+          "errs": 0,
+          "baseline": "W219/L180 = 54.8%",
+          "variant": "W231/L169 = 57.8%",
+          "z": 0.855,
+          "delta": "+3.0pt",
+          "reading": "★**悪化していない**(むしろ+側)。alakazam では opp_bench_spread_damage=0 を決定論的に確認済み = **コードパスが構造的に到達不能**なので、この +3.0pt は**定義上100%ノイズ**。→ ★封じ込めの主張は実測で支持された。★s92 の -159.2(全対面に波及した型)とは異なることの直接的な証拠。"
+        },
+        "noise_floor_triangulated": {
+          "A_same_config_control_dragapult_N400": "+1.8pt (z=+0.536)",
+          "B_same_baseline_across_runs_N400": "+3.8pt (66.2% vs 70.0%)",
+          "C_alakazam_structurally_unreachable_N400": "★+3.0pt (z=+0.855) = 定義上100%ノイズ",
+          "conclusion": "★3系統が 1.8〜3.8pt に収まる → **N=400 のノイズ床は約4pt**。★これで Dragapult の pooled +2.0pt は**ノイズ床未満**と確定。効果は実証できていない。"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.venv/
+# Kaggle-provided material — never redistribute
+cg/
+data/EN_Card_Data.csv
+data/JP_Card_Data.csv
